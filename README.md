@@ -1,8 +1,8 @@
 # SAJEEV (सजीव)
 
-*Seen live, then stored.* Face liveness and presentation-attack detection (PAD) for the MOSIP Desktop and Android Registration Clients (MOSIP Decode 2026, problem statement 4).
+*Seen live, then stored.* Face liveness and spoof detection for the MOSIP Desktop and Android Registration Clients (MOSIP Decode 2026, problem statement 4).
 
-A face is stored only if the person was judged live **and** the captured face is the face that was seen live.
+A face is only stored if the person was judged live and the captured face is the same one that was seen live.
 
 ![Architecture: capture device, Registration Client, liveness engine, store or refuse](docs/design/architecture.svg)
 
@@ -10,59 +10,61 @@ A face is stored only if the person was judged live **and** the captured face is
 |---|---|
 | Summary (1–2 pages) | [docs/SUBMISSION.md](docs/SUBMISSION.md) |
 | Architecture, user flows, wireframes, screens | [docs/design/](docs/design/README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/UIUX/](docs/UIUX/README.md) |
-| API documentation | [docs/API.md](docs/API.md) |
-| Test data (no accounts or credentials needed) | [docs/TEST_DATA.md](docs/TEST_DATA.md) |
+| API | [docs/API.md](docs/API.md) |
+| Test data (no accounts needed) | [docs/TEST_DATA.md](docs/TEST_DATA.md) |
 | Test cases and results | [docs/TEST_CASES.md](docs/TEST_CASES.md), [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |
-| Installation and usage | below, and [docs/INSTALL.md](docs/INSTALL.md) for the client patches |
-| Every document | [docs/TD_INDEX.md](docs/TD_INDEX.md) |
+| Installing the client patches | [docs/INSTALL.md](docs/INSTALL.md) |
+| Everything else | [docs/TD_INDEX.md](docs/TD_INDEX.md) |
 
-## What exists (28 Oct 2026)
-- **Engine** (`liveness-core`, Java 11, also runs on Android): six voters (texture CNN, moiré, flatness, frame edge, reflection, eyelid motion), a deterministic Decision Gate that counts only voters with positive evidence of life (texture, flatness, eyelid motion) towards a passive pass, ten randomised challenges with re-evaluation (all voters keep running during a challenge), Binding (one face, embedding, geometry, timing), policy, audit, metrics. The safety laws are tested as properties and by mutation (`BUILD_LOG.md` #31). Settings follow the client's configuration, per workflow (resident, operator, supervisor).
-- **Devices** (`devices`): SBI 1.0 and 0.9.5 adapters tested against MOSIP's mock devices; Android frame-feed, capture-only (labelled LIMITED) and CameraX sources.
-- **Desktop client** (patches `0001`, `0005`; fork branch `sajeev/release-1.2.0.x`): resident capture, operator and supervisor face checks, configuration, English/French/Arabic texts, audit. Built and unit-tested with JDK 11. **Never run on a screen.**
-- **Android client** (patches `0006`, `0007`; fork branch `sajeev/liveness`; `integrations/engine-android`): the engine as an AAR, Pigeon bridge, Flutter liveness widget, resident capture gate, **face login and face approval for operators and supervisors** (off by default), configuration, six languages, audit. The engine runs on an Android emulator and the debug APK builds. **Never run against a MOSIP server.**
-- **Mock devices** (patches `0002`–`0004`): a frame feed for MOSIP's mock Android camera app and a replay mode with a chosen frame rate for MockMDS. Both say `mock: true`.
-- **Bench** (`bench/run.sh`), **evaluation harness** (`eval/`: APCER/BPCER with Wilson intervals, baselines, sealed held-out run), **interoperability harness** (`interop/`).
+## What I've built (28 Oct 2026)
 
-## What does not exist yet (read this first)
-- **Very little real data.** One person, one room, one webcam: 2 bona fide clips and 4 attack clips (a phone showing a photo, a phone playing a video, three times). No printed-photo attack has been recorded. The numbers in `BUILD_LOG.md` (28 Oct robustness matrix) show behaviour, not rates to quote. All thresholds are starting values, not tuned.
-- **Known weakness, measured:** in the resident flow (HYBRID, as in the PS4 flow) a **video of the person played on a phone passed the passive gate in 6 of 24 presentations**: a video shows a real moving head and real eyelids, so the motion-based voters are fooled, and the texture CNN is not stable across frame rates and compression. Operators and supervisors always get the active challenge (`ACTIVE_ALWAYS`); setting `policy.mode.resident=ACTIVE_ALWAYS` closes the path for residents too. The challenge itself was passed by chance by about 2% to 5% of replays of a recording that does not see the prompt.
-- No real phone, no Windows machine, no MOSIP server login: neither client was run end to end. The Android settings, the frame-rate behaviour and the screens were checked by unit tests, an emulator and compile.
-- Hindi, Kannada and Tamil texts are **machine translations** written for this project and not reviewed by native speakers; French and Arabic are unreviewed drafts.
-- The MiniFASNet weights have no stated licence; the MediaPipe model card terms are unchecked (`DISCLOSURES.md`). The signing key is a development key.
-- Hardware acceleration was tried (CoreML, NNAPI) and is **disabled**: neither matched the CPU's scores. The low-resource timings are from a Mac and an emulator, not a phone.
+- **Engine** (`liveness-core`, Java 11, runs on Android too). Six checks vote: texture CNN, moiré, flatness, frame edge, reflection and eyelid motion. A passive pass only counts positive signs of life (texture, flatness, eyelids). There are ten randomised challenges, and it makes sure the face, timing and geometry all belong to the same person. I tested the safety rules with property and mutation tests (`BUILD_LOG.md` #31). Settings follow the client's configuration for residents, operators and supervisors.
+- **Devices** (`devices`): SBI 1.0 and 0.9.5 adapters, tested against MOSIP's mock devices. Android frame-feed, capture-only (labelled LIMITED) and CameraX sources.
+- **Desktop client** (patches `0001`, `0005`; fork branch `sajeev/release-1.2.0.x`): resident capture, operator and supervisor face checks, config, English/French/Arabic text, audit. Built and unit-tested with JDK 11. **I've never run it on a screen.**
+- **Android client** (patches `0006`, `0007`; fork branch `sajeev/liveness`; `integrations/engine-android`): the engine as an AAR, Pigeon bridge, Flutter liveness widget, resident capture check, face login and approval for operators and supervisors (off by default), config, six languages, audit. The engine runs on an emulator and the debug APK builds. **I've never run it against a MOSIP server.**
+- **Mock devices** (patches `0002`–`0004`): frame feed for MOSIP's mock camera app and a replay mode for MockMDS. Both say `mock: true`.
+- Benchmark (`bench/run.sh`), evaluation tool (`eval/`, APCER/BPCER) and interoperability tests (`interop/`).
+
+## What doesn't work yet (read this first)
+
+- **I have very little real data.** One person, one room, one webcam: 2 real clips and 4 attack clips (a phone showing a photo, and a phone playing a video three times). No printed-photo attack yet. The numbers in `BUILD_LOG.md` show behaviour, not rates you should quote. Thresholds aren't tuned.
+- **A video on a phone can fool it.** In the resident flow, a video of the person passed the passive check **6 times out of 24**. A video has a real moving head and eyelids, and the texture CNN isn't stable across frame rates and compression. Operators and supervisors always get an active challenge. Setting `policy.mode.resident=ACTIVE_ALWAYS` does the same for residents. A replayed recording still passed the challenge by chance about 2% to 5% of the time.
+- I haven't run either client end to end: no real phone, Windows machine or MOSIP login. Android settings, frame rates and screens were only checked with unit tests, an emulator and compiling.
+- Hindi, Kannada and Tamil text is machine translated and not reviewed. French and Arabic are unreviewed drafts.
+- The MiniFASNet weights have no stated licence, and I haven't checked the MediaPipe model card terms (`DISCLOSURES.md`). The signing key is a development key.
+- CoreML and NNAPI acceleration are turned off because neither matched the CPU's scores. The low-resource timings are from a Mac and an emulator.
 
 ## Install and use
 
-**Needs:** JDK 17 and Maven 3.9 (the engine compiles for Java 11), `curl`, about 40 MB for the models. macOS or Linux; Windows was not tried. No account, key or server is needed.
+You need JDK 17, Maven 3.9, `curl` and about 40 MB for models. I tried macOS and Linux, not Windows.
 
-1. **Get the code**
+1. Get the code:
    ```
    git clone https://github.com/ArushJain-697/Sajeev.git && cd Sajeev
    ```
-2. **Download the models** (signed, SHA-256 pinned, from the release `models-0.1.0`)
+2. Download the models (signed and SHA-256 pinned, release `models-0.1.0`):
    ```
    scripts/fetch_models.sh
    export SAJEEV_MODELS=$PWD/liveness-models/models
    ```
-3. **Build and run the tests** (276 tests; 5 skip unless MOSIP's MockMDS is running on port 4501)
+3. Build and test (276 tests; 5 are skipped unless MockMDS is running on port 4501):
    ```
    mvn -pl liveness-api,liveness-core,devices,bench,eval test -Dsajeev.models=$SAJEEV_MODELS
    ```
-4. **Run the engine on a picture, a folder of frames or an M-JPEG stream.** It prints the verdict, the reason and the frame rate.
+4. Try it on a picture, frames folder or M-JPEG stream:
    ```
    bench/run.sh --clip testdata/fixtures-faces/one_face.jpg
    bench/run.sh --clip testdata/recorded-095/stream-face.mjpeg --workflow OPERATOR
    ```
-   Both print `verdict: ATTACK_SUSPECTED error=PAD_FAIL reason=frozen_stream`: one picture fed as a stream, and MockMDS streaming its one stock image, are frames that never change, which no camera pointed at a person produces. That is the intended result. A recording of yourself goes through step 5.
-5. **Evaluate your own recordings** (bona fide and attacks; how to record them: `eval/RECORDING_PROTOCOL.md`)
+   Both should print `verdict: ATTACK_SUSPECTED error=PAD_FAIL reason=frozen_stream`. A single picture never changes, and no live person looks like that.
+5. Test your own recordings (see `eval/RECORDING_PROTOCOL.md`):
    ```
    eval/ingest.sh mysession s1 mycamera ~/clips
    eval/run_eval.sh --manifest eval/clips/mysession/manifest.csv --clips eval/clips/mysession --out metrics.json
    ```
-   `metrics.json` lists every clip with its verdict and votes, plus APCER and BPCER with 95% Wilson intervals.
-6. **Put it in a Registration Client.** Desktop: apply patches `0001` and `0005` to `registration-client` `release-1.2.0.x`, or use the fork branch `sajeev/release-1.2.0.x`. Android: build the engine AAR and apply `0006` and `0007`, or use the fork branch `sajeev/liveness`. Exact commands: [docs/INSTALL.md](docs/INSTALL.md); settings: [docs/CONFIG.md](docs/CONFIG.md).
+   `metrics.json` has every verdict and vote, plus APCER and BPCER with 95% intervals.
+6. Add it to a Registration Client. Desktop: apply patches `0001` and `0005` to `registration-client` `release-1.2.0.x`, or use my fork branch. Android: build the AAR and apply `0006` and `0007`, or use `sajeev/liveness`. Commands are in [docs/INSTALL.md](docs/INSTALL.md), settings in [docs/CONFIG.md](docs/CONFIG.md).
 
-Without the models the tests that need them skip, and say so. Per-ticket status, limits and numbers: `BUILD_LOG.md`. The four MOSIP forks and how they are built from the patches: `integrations/README.md`.
+Without the models, tests that need them are skipped and say so. Details for each ticket are in `BUILD_LOG.md`, and the four forks are explained in `integrations/README.md`.
 
-Licence: MPL-2.0 (`LICENSE`), third-party list in `DISCLOSURES.md`.
+Licence: MPL-2.0. Third-party list in `DISCLOSURES.md`.
